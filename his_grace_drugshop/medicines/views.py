@@ -1,5 +1,7 @@
-from rest_framework import generics, permissions, filters, status
-from rest_framework.decorators import api_view, permission_classes
+# his_grace_drugshop/medicines/views.py
+
+from rest_framework import generics, permissions, filters, status, viewsets
+from rest_framework.decorators import api_view, permission_classes, action
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.utils import timezone
@@ -8,7 +10,61 @@ from django.db import models
 from .models import Medicine, Category, Supplier
 from .serializers import MedicineSerializer, CategorySerializer, SupplierSerializer
 
-# Class-based views with proper permissions
+# ========================
+# VIEWSETS for the router
+# ========================
+
+class CategoryViewSet(viewsets.ModelViewSet):
+    queryset = Category.objects.all()
+    serializer_class = CategorySerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ['name']
+
+class SupplierViewSet(viewsets.ModelViewSet):
+    queryset = Supplier.objects.all()
+    serializer_class = SupplierSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ['name', 'contact_person']
+
+class MedicineViewSet(viewsets.ModelViewSet):
+    queryset = Medicine.objects.all().order_by('-created_at')
+    serializer_class = MedicineSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['category', 'supplier']
+    search_fields = ['name', 'generic_name', 'batch_number']
+    ordering_fields = ['name', 'price', 'quantity', 'expiry_date', 'created_at']
+    
+    @action(detail=False, methods=['get'])
+    def low_stock(self, request):
+        # FIXED: Use min_stock_level instead of reorder_level
+        medicines = Medicine.objects.filter(quantity__lte=models.F('min_stock_level'))
+        serializer = self.get_serializer(medicines, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def expiring(self, request):
+        thirty_days_later = timezone.now().date() + timedelta(days=30)
+        medicines = Medicine.objects.filter(
+            expiry_date__lte=thirty_days_later,
+            expiry_date__gte=timezone.now().date()
+        )
+        serializer = self.get_serializer(medicines, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def expired(self, request):
+        medicines = Medicine.objects.filter(expiry_date__lt=timezone.now().date())
+        serializer = self.get_serializer(medicines, many=True)
+        return Response(serializer.data)
+
+
+# ========================
+# KEEP YOUR EXISTING VIEWS (for backward compatibility)
+# ========================
+
 class MedicineList(generics.ListCreateAPIView):
     queryset = Medicine.objects.all().order_by('-created_at')
     serializer_class = MedicineSerializer
@@ -47,6 +103,7 @@ class SupplierDetail(generics.RetrieveUpdateDestroyAPIView):
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def low_stock_medicines(request):
+    # FIXED: Use min_stock_level instead of reorder_level
     medicines = Medicine.objects.filter(quantity__lte=models.F('min_stock_level'))
     serializer = MedicineSerializer(medicines, many=True)
     return Response(serializer.data)

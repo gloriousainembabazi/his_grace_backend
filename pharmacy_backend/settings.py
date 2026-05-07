@@ -23,13 +23,20 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework.authtoken',
     'corsheaders',
-    'django_filters',  # ✅ REQUIRED for filtering
+    'django_filters',
+    'channels',  # ADDED for WebSocket support
 
     # Local apps
     'his_grace_drugshop.users',
     'his_grace_drugshop.medicines',
     'his_grace_drugshop.sales',
+    'his_grace_drugshop.prescription',   
+    'his_grace_drugshop.credits',        
+    'his_grace_drugshop.expenses',       
+    'his_grace_drugshop.stocktaking',    
     'his_grace_drugshop.reports',
+    'dashboard',
+    'notifications', 
 ]
 
 
@@ -38,7 +45,7 @@ INSTALLED_APPS = [
 # ========================
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'corsheaders.middleware.CorsMiddleware',  # must be high
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -72,6 +79,22 @@ TEMPLATES = [
 
 
 WSGI_APPLICATION = 'pharmacy_backend.wsgi.application'
+ASGI_APPLICATION = 'pharmacy_backend.asgi.application'  # ADDED for WebSocket
+
+
+# ========================
+# CHANNELS / WEBSOCKET CONFIGURATION
+# ========================
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels.layers.InMemoryChannelLayer',  # For development
+        # For production, use Redis:
+        # 'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        # 'CONFIG': {
+        #     "hosts": [('127.0.0.1', 6379)],
+        # },
+    },
+}
 
 
 # ========================
@@ -113,6 +136,13 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'static')
 
 
 # ========================
+# MEDIA FILES
+# ========================
+MEDIA_URL = '/media/'
+MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+
+
+# ========================
 # DEFAULT PRIMARY KEY
 # ========================
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -127,31 +157,86 @@ AUTH_USER_MODEL = 'users.User'
 # ========================
 # CORS SETTINGS
 # ========================
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "ws://localhost:8080",      # ADDED for WebSocket
+    "ws://127.0.0.1:8080",      # ADDED for WebSocket
+    "ws://localhost:8000",      # ADDED for WebSocket
+    "ws://127.0.0.1:8000",      # ADDED for WebSocket
+]
+
 CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_CREDENTIALS = True
+
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+]
 
 
 # ========================
 # DJANGO REST FRAMEWORK
 # ========================
 REST_FRAMEWORK = {
-
-    # Authentication
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
     ],
-
-    # Permissions
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
-
-    # Filtering (IMPORTANT)
     'DEFAULT_FILTER_BACKENDS': [
-        'django_filters.rest_framework.DjangoFilterBackend'
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'rest_framework.filters.SearchFilter',
+        'rest_framework.filters.OrderingFilter',
     ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 20,
+}
 
-    # Pagination (recommended)
-    'DEFAULT_PAGINATION_CLASS':
-        'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 10,
+
+# ========================
+# LOGGING
+# ========================
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'INFO',
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'django.request': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'channels': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+    },
 }
